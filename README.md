@@ -15,6 +15,8 @@ It reports native balance, confirmed outgoing transaction count (account nonce),
 - No private key, seed phrase, signing, or transaction submission
 - Standard-library only
 
+Native-token balances are formatted with decimal arithmetic so Wei values retain their full integer precision; the JSON `balance_native` field is a decimal string, not a binary float.
+
 ## Requirements
 
 - Python 3.10+
