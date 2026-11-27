@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from decimal import Decimal
 import os
 import re
 from typing import Any
@@ -50,7 +51,7 @@ def main() -> int:
         "chain_id": chain_id,
         "latest_block": latest_block,
         "balance_wei": balance_wei,
-        "balance_native": balance_wei / 10**18,
+        "balance_native": format(Decimal(balance_wei) / Decimal(10**18), "f"),
         "confirmed_outgoing_transaction_count": tx_count,
         "address_type": "contract" if code not in ("0x", "0x0", "") else "eoa_or_empty",
         "bytecode_bytes": max(0, (len(code) - 2) // 2),
@@ -62,7 +63,7 @@ def main() -> int:
         print(f"Address: {report['address']}")
         print(f"Chain ID: {report['chain_id']}")
         print(f"Latest block: {report['latest_block']}")
-        print(f"Balance: {report['balance_native']:.18f} native")
+        print(f"Balance: {report['balance_native']} native")
         print(f"Confirmed outgoing tx count: {report['confirmed_outgoing_transaction_count']}")
         print(f"Type: {report['address_type']}")
         print(f"Bytecode: {report['bytecode_bytes']} bytes")
