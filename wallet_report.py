@@ -24,6 +24,11 @@ def rpc_call(url: str, method: str, params: list[Any], timeout: float) -> Any:
     return body.get("result")
 
 
+def format_native_balance(balance_wei: int) -> str:
+    """Format wei without converting through binary floating point."""
+    return format(Decimal(balance_wei) / Decimal(10**18), "f")
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Report basic read-only EVM wallet activity.")
     parser.add_argument("--rpc", default=os.getenv("RPC_URL"), help="EVM JSON-RPC URL or set RPC_URL.")
@@ -51,7 +56,7 @@ def main() -> int:
         "chain_id": chain_id,
         "latest_block": latest_block,
         "balance_wei": balance_wei,
-        "balance_native": format(Decimal(balance_wei) / Decimal(10**18), "f"),
+        "balance_native": format_native_balance(balance_wei),
         "confirmed_outgoing_transaction_count": tx_count,
         "address_type": "contract" if code not in ("0x", "0x0", "") else "eoa_or_empty",
         "bytecode_bytes": max(0, (len(code) - 2) // 2),
