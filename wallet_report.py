@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
-from decimal import Decimal
+from decimal import Decimal, localcontext
 import os
 import re
 from typing import Any
@@ -25,8 +25,10 @@ def rpc_call(url: str, method: str, params: list[Any], timeout: float) -> Any:
 
 
 def format_native_balance(balance_wei: int) -> str:
-    """Format wei without converting through binary floating point."""
-    return format(Decimal(balance_wei) / Decimal(10**18), "f")
+    """Format wei exactly, without float conversion or Decimal context rounding."""
+    with localcontext() as context:
+        context.prec = max(50, len(str(abs(balance_wei))) + 1)
+        return format(Decimal(balance_wei) / Decimal(10**18), "f")
 
 
 def parse_args() -> argparse.Namespace:
