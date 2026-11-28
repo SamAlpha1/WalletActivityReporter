@@ -33,7 +33,15 @@ class BalanceFormattingTests(unittest.TestCase):
 
     def test_rpc_rejects_unsafe_url_and_timeout(self):
         import wallet_report
-        for url in ("file:///tmp/rpc", "https://user:secret@rpc.invalid"):
+        for url in (
+            "file:///tmp/rpc",
+            "https://user:secret@rpc.invalid",
+            "https://rpc.invalid:0",
+            "https://rpc.invalid:65536",
+            "https://rpc.invalid:not-a-port",
+            "https://rpc.invalid/path#fragment",
+            "https://bad host.invalid",
+        ):
             with self.subTest(url=url), self.assertRaisesRegex(ValueError, "RPC URL"):
                 wallet_report.rpc_call(url, "eth_chainId", [], 2)
         for timeout in (0, -1, float("nan"), float("inf"), True):
