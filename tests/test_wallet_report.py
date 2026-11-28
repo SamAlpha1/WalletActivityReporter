@@ -67,6 +67,28 @@ class BalanceFormattingTests(unittest.TestCase):
             with self.subTest(timeout=timeout), self.assertRaisesRegex(ValueError, "timeout"):
                 wallet_report.rpc_call("https://rpc.invalid", "eth_chainId", [], timeout)
 
+
+    def test_rpc_error_omits_untrusted_data_and_bounds_message(self):
+        import json
+        from unittest.mock import MagicMock, patch
+        import wallet_report
+
+        secret_payload = "PRIVATE_RPC_DIAGNOSTIC_" + ("x" * 2000)
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = json.dumps({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "error": {"code": -32000, "message": "  " + ("failure " * 100), "data": secret_payload},
+        }).encode()
+        with patch.object(wallet_report.request, "urlopen", return_value=response):
+            with self.assertRaises(RuntimeError) as caught:
+                wallet_report.rpc_call("https://rpc.invalid", "eth_chainId", [], 2)
+
+        message = str(caught.exception)
+        self.assertIn("JSON-RPC error -32000:", message)
+        self.assertNotIn(secret_payload, message)
+        self.assertLessEqual(len(message.split(": ", 1)[1]), 512)
+
     def test_exact_whole_token_balance(self):
         self.assertEqual(format_native_balance(10**18), "1")
 
