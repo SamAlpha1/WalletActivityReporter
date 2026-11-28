@@ -31,6 +31,25 @@ class BalanceFormattingTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "envelope"):
                 wallet_report.rpc_call("https://rpc.invalid", "eth_chainId", [], 2)
 
+    def test_rpc_rejects_oversized_response(self):
+        from unittest.mock import MagicMock, patch
+        import wallet_report
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = b"x" * (wallet_report.MAX_RESPONSE_BYTES + 1)
+        with patch.object(wallet_report.request, "urlopen", return_value=response):
+            with self.assertRaisesRegex(RuntimeError, "1 MiB safety limit"):
+                wallet_report.rpc_call("https://rpc.invalid", "eth_chainId", [], 2)
+
+    def test_rpc_reports_invalid_json_or_encoding(self):
+        from unittest.mock import MagicMock, patch
+        import wallet_report
+        for raw in (b"not-json", b"\\xff"):
+            response = MagicMock()
+            response.__enter__.return_value.read.return_value = raw
+            with patch.object(wallet_report.request, "urlopen", return_value=response):
+                with self.subTest(raw=raw), self.assertRaisesRegex(RuntimeError, "invalid JSON"):
+                    wallet_report.rpc_call("https://rpc.invalid", "eth_chainId", [], 2)
+
     def test_rpc_rejects_unsafe_url_and_timeout(self):
         import wallet_report
         for url in (
