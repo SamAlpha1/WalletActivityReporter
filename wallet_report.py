@@ -5,23 +5,62 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from decimal import Decimal, localcontext
 import os
 import re
 from typing import Any
-from urllib import request
+from urllib import parse, request
 
 ADDRESS_RE = re.compile(r"^0x[a-fA-F0-9]{40}$")
 
 
 def rpc_call(url: str, method: str, params: list[Any], timeout: float) -> Any:
+    parsed_url = parse.urlsplit(url)
+    if parsed_url.scheme not in {"http", "https"} or not parsed_url.hostname:
+        raise ValueError("RPC URL must be an absolute HTTP(S) URL with a hostname")
+    if parsed_url.username is not None or parsed_url.password is not None:
+        raise ValueError("RPC URL must not embed credentials")
+    if not isinstance(timeout, (int, float)) or isinstance(timeout, bool) or not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError("timeout must be a finite positive number")
+    if not isinstance(method, str) or not method or not isinstance(params, list):
+        raise ValueError("JSON-RPC method and params are invalid")
     payload = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode()
     req = request.Request(url, data=payload, headers={"Content-Type": "application/json", "User-Agent": "WalletActivityReporter/1.0"})
     with request.urlopen(req, timeout=timeout) as resp:
         body = json.loads(resp.read().decode())
-    if "error" in body:
-        raise RuntimeError(body["error"])
-    return body.get("result")
+    if (
+        not isinstance(body, dict)
+        or body.get("jsonrpc") != "2.0"
+        or type(body.get("id")) is not int
+        or body.get("id") != 1
+    ):
+        raise RuntimeError("Invalid JSON-RPC response envelope")
+    if body.get("error") is not None:
+        error = body["error"]
+        if not isinstance(error, dict) or isinstance(error.get("code"), bool) or not isinstance(error.get("code"), int) or not isinstance(error.get("message"), str):
+            raise RuntimeError("Invalid JSON-RPC error object")
+        raise RuntimeError(f"JSON-RPC error: {error}")
+    if "result" not in body:
+        raise RuntimeError("JSON-RPC response is missing result")
+    return body["result"]
+
+
+def parse_quantity(value: Any, field: str) -> int:
+    """Parse a JSON-RPC QUANTITY without accepting malformed or negative values."""
+    if not isinstance(value, str) or not re.fullmatch(r"0x(?:0|[1-9a-fA-F][0-9a-fA-F]*)", value):
+        raise ValueError(f"{field} must be a valid 0x-prefixed JSON-RPC quantity")
+    return int(value, 16)
+
+
+def bytecode_length(value: Any) -> int:
+    """Validate eth_getCode output and return its byte length."""
+    if not isinstance(value, str) or not value.startswith("0x"):
+        raise ValueError("eth_getCode must return a 0x-prefixed hex string")
+    raw = value[2:]
+    if len(raw) % 2 or not re.fullmatch(r"[0-9a-fA-F]*", raw):
+        raise ValueError("eth_getCode returned malformed bytecode")
+    return len(raw) // 2
 
 
 def format_native_balance(balance_wei: int) -> str:
@@ -47,11 +86,15 @@ def main() -> int:
     if not ADDRESS_RE.fullmatch(args.address):
         raise SystemExit("Invalid EVM address. Expected 0x followed by 40 hex characters.")
 
-    balance_wei = int(rpc_call(args.rpc, "eth_getBalance", [args.address, "latest"], args.timeout), 16)
-    tx_count = int(rpc_call(args.rpc, "eth_getTransactionCount", [args.address, "latest"], args.timeout), 16)
-    code = rpc_call(args.rpc, "eth_getCode", [args.address, "latest"], args.timeout) or "0x"
-    latest_block = int(rpc_call(args.rpc, "eth_blockNumber", [], args.timeout), 16)
-    chain_id = int(rpc_call(args.rpc, "eth_chainId", [], args.timeout), 16)
+    if args.timeout <= 0 or not math.isfinite(args.timeout):
+        raise SystemExit("--timeout must be a finite number greater than zero.")
+
+    balance_wei = parse_quantity(rpc_call(args.rpc, "eth_getBalance", [args.address, "latest"], args.timeout), "balance")
+    tx_count = parse_quantity(rpc_call(args.rpc, "eth_getTransactionCount", [args.address, "latest"], args.timeout), "transaction count")
+    code = rpc_call(args.rpc, "eth_getCode", [args.address, "latest"], args.timeout)
+    code_size = bytecode_length(code)
+    latest_block = parse_quantity(rpc_call(args.rpc, "eth_blockNumber", [], args.timeout), "block number")
+    chain_id = parse_quantity(rpc_call(args.rpc, "eth_chainId", [], args.timeout), "chain ID")
 
     report = {
         "address": args.address,
@@ -60,8 +103,8 @@ def main() -> int:
         "balance_wei": balance_wei,
         "balance_native": format_native_balance(balance_wei),
         "confirmed_outgoing_transaction_count": tx_count,
-        "address_type": "contract" if code not in ("0x", "0x0", "") else "eoa_or_empty",
-        "bytecode_bytes": max(0, (len(code) - 2) // 2),
+        "address_type": "contract" if code_size else "eoa_or_empty",
+        "bytecode_bytes": code_size,
     }
 
     if args.json:
