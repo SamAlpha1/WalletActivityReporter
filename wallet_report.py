@@ -21,6 +21,16 @@ def rpc_call(url: str, method: str, params: list[Any], timeout: float) -> Any:
         raise ValueError("RPC URL must be an absolute HTTP(S) URL with a hostname")
     if parsed_url.username is not None or parsed_url.password is not None:
         raise ValueError("RPC URL must not embed credentials")
+    if parsed_url.fragment:
+        raise ValueError("RPC URL must not contain a fragment")
+    try:
+        port = parsed_url.port
+    except ValueError as exc:
+        raise ValueError("RPC URL contains an invalid port or host") from exc
+    if port is not None and not 1 <= port <= 65535:
+        raise ValueError("RPC URL port must be between 1 and 65535")
+    if any(char.isspace() for char in parsed_url.netloc):
+        raise ValueError("RPC URL host must not contain whitespace")
     if not isinstance(timeout, (int, float)) or isinstance(timeout, bool) or not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("timeout must be a finite positive number")
     if not isinstance(method, str) or not method or not isinstance(params, list):
