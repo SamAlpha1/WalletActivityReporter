@@ -4,6 +4,42 @@ from wallet_report import format_native_balance
 
 
 class BalanceFormattingTests(unittest.TestCase):
+
+    def test_parse_quantity_rejects_malformed_values(self):
+        for value in ("1", "0x", "0x00", "-0x1", None, 1):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                import wallet_report
+                wallet_report.parse_quantity(value, "quantity")
+
+    def test_bytecode_length_validates_hex(self):
+        import wallet_report
+        self.assertEqual(wallet_report.bytecode_length("0x60016000"), 4)
+        self.assertEqual(wallet_report.bytecode_length("0x"), 0)
+        for value in ("6001", "0x0", "0xzz"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                wallet_report.bytecode_length(value)
+
+    def test_rpc_rejects_invalid_envelope(self):
+        import json
+        from unittest.mock import MagicMock, patch
+        import wallet_report
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = json.dumps(
+            {"jsonrpc": "1.0", "id": 1, "result": "0x1"}
+        ).encode()
+        with patch.object(wallet_report.request, "urlopen", return_value=response):
+            with self.assertRaisesRegex(RuntimeError, "envelope"):
+                wallet_report.rpc_call("https://rpc.invalid", "eth_chainId", [], 2)
+
+    def test_rpc_rejects_unsafe_url_and_timeout(self):
+        import wallet_report
+        for url in ("file:///tmp/rpc", "https://user:secret@rpc.invalid"):
+            with self.subTest(url=url), self.assertRaisesRegex(ValueError, "RPC URL"):
+                wallet_report.rpc_call(url, "eth_chainId", [], 2)
+        for timeout in (0, -1, float("nan"), float("inf"), True):
+            with self.subTest(timeout=timeout), self.assertRaisesRegex(ValueError, "timeout"):
+                wallet_report.rpc_call("https://rpc.invalid", "eth_chainId", [], timeout)
+
     def test_exact_whole_token_balance(self):
         self.assertEqual(format_native_balance(10**18), "1")
 
