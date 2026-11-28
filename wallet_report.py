@@ -18,7 +18,12 @@ ADDRESS_RE = re.compile(r"^0x[a-fA-F0-9]{40}$")
 
 
 def rpc_call(url: str, method: str, params: list[Any], timeout: float) -> Any:
-    parsed_url = parse.urlsplit(url)
+    if not isinstance(url, str) or not url or any(char.isspace() for char in url):
+        raise ValueError("RPC URL must not be empty or contain whitespace")
+    try:
+        parsed_url = parse.urlsplit(url)
+    except ValueError as exc:
+        raise ValueError("RPC URL is malformed") from exc
     if parsed_url.scheme not in {"http", "https"} or not parsed_url.hostname:
         raise ValueError("RPC URL must be an absolute HTTP(S) URL with a hostname")
     if parsed_url.username is not None or parsed_url.password is not None:
