@@ -60,6 +60,8 @@ class BalanceFormattingTests(unittest.TestCase):
             "https://rpc.invalid:not-a-port",
             "https://rpc.invalid/path#fragment",
             "https://bad host.invalid",
+            "https://rpc.invalid/path with space",
+            "https://rpc.invalid/?token=bad value",
         ):
             with self.subTest(url=url), self.assertRaisesRegex(ValueError, "RPC URL"):
                 wallet_report.rpc_call(url, "eth_chainId", [], 2)
